@@ -293,6 +293,25 @@ async function check(engine, base) {
     p.once("dialog", (d) => d.accept("Moved"));
     await menu("move");
     await click("[data-category=Moved]");
+    p.once("dialog", (d) => d.accept("all"));
+    await menu("move");
+    await p.locator("#toast").filter({ hasText: "Choose another category name." }).waitFor();
+    assert.equal((await read()).at(-1).category, "Moved");
+    p.once("dialog", (d) => d.accept("moved"));
+    await menu("move");
+    assert.equal((await read()).at(-1).category, "Moved");
+    await click("#addSiteButton");
+    await p.fill("#siteName", "Reserved check");
+    await p.fill("#siteUrl", "https://reserved.example.com");
+    await p.fill("#siteCategory", "favourites");
+    await click(".save-site-button");
+    await p.locator("#siteDialog #toast").filter({ hasText: "All or Favourites" }).waitFor();
+    assert.equal(await p.isVisible("#siteDialog"), true);
+    await p.fill("#siteCategory", "ALL");
+    await click(".save-site-button");
+    await p.locator("#siteDialog #toast").filter({ hasText: "All or Favourites" }).waitFor();
+    await click("#cancelSiteButton");
+    await click("[data-category=Moved]");
     await click("#libraryToolsButton");
     const download = p.waitForEvent("download");
     await click("#exportLibraryButton");
@@ -386,6 +405,26 @@ async function check(engine, base) {
     assert.ok(await p.isVisible("#storageWarning"));
     await p.reload();
     assert.equal(await grid.count(), 0);
+    // Libraries saved before reserved names ignored letter case must still load.
+    const oldNames = [
+      { id: "old-all", name: "Old all", url: "https://example.com/all", category: "all" },
+      { id: "old-lower", name: "Old lower", url: "https://example.com/lower", category: "music" },
+    ];
+    await p.evaluate(([k, data]) => localStorage.setItem(k, JSON.stringify(data)), [key, oldNames]);
+    await p.reload();
+    assert.equal(await grid.count(), 2);
+    assert.ok(await p.isHidden("#storageWarning"));
+    const typeCategory = async (name, category) => {
+      await click("#addSiteButton");
+      await p.fill("#siteName", name);
+      await p.fill("#siteUrl", "https://example.com/" + name);
+      await p.fill("#siteCategory", category);
+      await click(".save-site-button");
+      await p.waitForSelector("#siteDialog", { state: "hidden" });
+      return (await read()).at(-1).category;
+    };
+    assert.equal(await typeCategory("shared", "MUSIC"), "music", "an existing category is reused");
+    assert.equal(await typeCategory("new", "Films"), "Films");
     const legacy = [
       { id: "claude", name: "My card", url: "https://example.com/", category: "Custom", favorite: true, description: "A custom description that must survive a rename" },
     ];
