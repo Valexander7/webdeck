@@ -1446,9 +1446,17 @@ $("#importLibraryInput").addEventListener("change", (event) => {
   const file = event.target.files[0];
   if (file) importLibrary(file);
 });
-toolsDialog.addEventListener("click", (event) => {
-  if (event.target === toolsDialog) closeLibraryTools();
-});
+function bindBackdropClose(target, close) {
+  let pressedOnBackdrop = false;
+  target.addEventListener("pointerdown", (event) => {
+    pressedOnBackdrop = event.target === target;
+  });
+  target.addEventListener("click", (event) => {
+    if (pressedOnBackdrop && event.target === target) close();
+    pressedOnBackdrop = false;
+  });
+}
+bindBackdropClose(toolsDialog, closeLibraryTools);
 menuButton.addEventListener("click", () => {
   const opening = !sidebar.classList.contains("open");
   sidebar.classList.toggle("open", opening);
@@ -1472,9 +1480,7 @@ $(".search-box").addEventListener("click", (event) => {
 $("#addSiteButton").addEventListener("click", () => openEditor());
 $("#dialogClose").addEventListener("click", closeEditor);
 $("#cancelSiteButton").addEventListener("click", closeEditor);
-dialog.addEventListener("click", (event) => {
-  if (event.target === dialog) closeEditor();
-});
+bindBackdropClose(dialog, closeEditor);
 $("#clearFilters").addEventListener("click", () => {
   activeCategory = "All";
   searchInput.value = "";
