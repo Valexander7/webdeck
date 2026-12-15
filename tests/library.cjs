@@ -365,6 +365,17 @@ async function check(engine, base) {
     );
     console.log("add, upload, favourite, edit, launch, move, delete, export and import passed");
     await p.setViewportSize({ width: 390, height: 844 });
+    // The media query reports the resize on the next frame.
+    await p.waitForFunction(() => document.getElementById("sidebar").inert);
+    await click("#menuButton");
+    assert.equal(await p.evaluate(() => document.getElementById("sidebar").inert), false);
+    assert.equal(
+      await p.evaluate(() => document.getElementById("sidebar").contains(document.activeElement)),
+      true,
+    );
+    await p.keyboard.press("Escape");
+    assert.equal(await p.evaluate(() => document.getElementById("sidebar").inert), true);
+    assert.equal(await p.evaluate(() => document.activeElement?.id), "menuButton");
     await click("#menuButton");
     await click("[data-category=Tracking]");
     assert.equal(await grid.count(), 3);
