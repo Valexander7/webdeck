@@ -277,6 +277,85 @@ async function check(engine, base) {
       "Open Example edited from your WebDeck library."
     );
     assert.match((await read()).at(-1).artwork, /^data:image\/png/);
+    await click("#addSiteButton");
+    await p.fill("#siteName", "Large upload");
+    await p.fill("#siteUrl", "https://large.example.com");
+    await p.fill("#siteCategory", "Testing");
+    const bigPng = await p.evaluate(async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1350;
+      canvas.height = 1000;
+      const ctx = canvas.getContext("2d");
+      const img = ctx.createImageData(canvas.width, canvas.height);
+      const data = img.data;
+      let seed = 123456789;
+      for (let i = 0; i < data.length; i += 4) {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        data[i] = seed & 255;
+        data[i + 1] = (seed >>> 8) & 255;
+        data[i + 2] = (seed >>> 16) & 255;
+        data[i + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < buf.length; i += 8192) {
+        bin += String.fromCharCode(...buf.subarray(i, i + 8192));
+      }
+      return { base64: btoa(bin), size: blob.size };
+    });
+    assert.ok(bigPng.size > 3.7 * 1024 * 1024, `expected > 3.7 MiB PNG, got ${bigPng.size}`);
+    await p.setInputFiles("#siteArtworkFile", {
+      name: "large.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(bigPng.base64, "base64"),
+    });
+    await click(".save-site-button");
+    await p.waitForSelector("#siteDialog", { state: "hidden" });
+    const savedLarge = (await read()).find((s) => s.name === "Large upload");
+    assert.ok(savedLarge && savedLarge.artwork.length < 1_000_000);
+    // A see-through logo stays see-through, even where a JPEG would be smaller.
+    const alpha = await p.evaluate(async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 700;
+      const ctx = canvas.getContext("2d");
+      const noise = ctx.createImageData(700, 700);
+      let seed = 987654321;
+      for (let i = 0; i < noise.data.length; i += 4) {
+        const inside = Math.hypot(((i / 4) % 700) - 350, Math.floor(i / 2800) - 350) < 300;
+        for (let c = 0; c < 3; c++) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          noise.data[i + c] = seed >>> 24;
+        }
+        noise.data[i + 3] = inside ? 255 : 0;
+      }
+      ctx.putImageData(noise, 0, 0);
+      // A browser without WebP encoding falls back to PNG.
+      const original = HTMLCanvasElement.prototype.toDataURL;
+      HTMLCanvasElement.prototype.toDataURL = function (type, quality) {
+        return original.call(this, type === "image/webp" ? "image/png" : type, quality);
+      };
+      try {
+        const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+        const stored = await readImage(new File([blob], "logo.png", { type: "image/png" }), { maxDimension: 256 });
+        const image = new Image();
+        image.src = stored;
+        await image.decode();
+        ctx.clearRect(0, 0, 700, 700);
+        ctx.drawImage(image, 0, 0);
+        return { size: image.naturalWidth, corner: ctx.getImageData(1, 1, 1, 1).data[3] };
+      } finally {
+        HTMLCanvasElement.prototype.toDataURL = original;
+      }
+    });
+    assert.deepEqual(alpha, { size: 256, corner: 0 });
+    await click("[data-category=Testing]");
+    p.once("dialog", (d) => d.accept());
+    await p.locator(".website-card", { hasText: "Large upload" }).hover();
+    await p.locator(".website-card", { hasText: "Large upload" }).locator(".card-menu-button").click();
+    await p.locator("#cardMenu [data-action=delete]").click();
+    await click("[data-category=Testing]");
     for (const launch of [
       () => first.locator("a").click(),
       () => p.keyboard.press("1"),

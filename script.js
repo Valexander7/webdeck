@@ -1162,21 +1162,58 @@ async function findLogos() {
     })
     .join("");
 }
-function readImage(file) {
+function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
-    if (!file) {
-      resolve("");
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      reject(new Error("Choose an image under 5 MiB."));
-      return;
-    }
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
+}
+
+function loadBitmap(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Could not read this image."));
+    img.src = dataUrl;
+  });
+}
+
+async function readImage(file, { maxDimension = 960, quality = 0.82 } = {}) {
+  if (!file) return "";
+  if (file.size > 5 * 1024 * 1024) throw new Error("Choose an image under 5 MiB.");
+  const raw = await fileToDataUrl(file);
+  if (!/^image\/(png|jpeg|webp)$/i.test(file.type)) return raw;
+  try {
+    const img = await loadBitmap(raw);
+    const longest = Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height);
+    if (!longest) return raw;
+    if (longest <= maxDimension && raw.length <= 200_000) return raw;
+    const scale = Math.min(1, maxDimension / longest);
+    const width = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+    const height = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return raw;
+    ctx.drawImage(img, 0, 0, width, height);
+    // JPEG has no alpha channel, so only use it when nothing is see-through.
+    // Browsers that cannot encode WebP return a PNG here, which keeps alpha.
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    let opaque = true;
+    for (let i = 3; opaque && i < pixels.length; i += 4) opaque = pixels[i] === 255;
+    const candidates = /^image\/jpeg$/i.test(file.type) ? [] : [canvas.toDataURL("image/webp", quality)];
+    if (opaque) candidates.push(canvas.toDataURL("image/jpeg", quality));
+    let best = raw;
+    for (const candidate of candidates) {
+      if (candidate.startsWith("data:image/") && candidate.length < best.length) best = candidate;
+    }
+    return best;
+  } catch {
+    return raw;
+  }
 }
 function validateUrl(value) {
   try {
@@ -1193,8 +1230,8 @@ form.addEventListener("submit", async (event) => {
   try {
     const url = validateUrl($("#siteUrl").value.trim());
     const [uploadedIcon, uploadedArtwork] = await Promise.all([
-      readImage($("#siteImageFile").files[0]),
-      readImage($("#siteArtworkFile").files[0]),
+      readImage($("#siteImageFile").files[0], { maxDimension: 256, quality: 0.85 }),
+      readImage($("#siteArtworkFile").files[0], { maxDimension: 960, quality: 0.82 }),
     ]);
     if (!dialog.open) return;
     const existing = editingSite || {};
