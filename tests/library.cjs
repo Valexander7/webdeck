@@ -786,9 +786,12 @@ async function check(engine, base) {
     await p.selectOption("#sortSelect", "name");
     for (const width of [800, 600, 320, 390]) {
       await p.setViewportSize({ width, height: 844 });
-      const sort = await p.locator("#sortSelect").boundingBox();
-      assert.ok(sort && sort.height >= 40 && sort.x >= 0 && sort.x + sort.width <= width, `sort at ${width}px`);
-      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      // Wait for the new viewport and the Sort control to finish resizing together.
+      await p.waitForFunction((w) => {
+        const sort = document.getElementById("sortSelect").getBoundingClientRect();
+        const fits = sort.height >= 40 && sort.left >= 0 && sort.right <= w;
+        return innerWidth === w && fits && document.documentElement.scrollWidth <= w;
+      }, width);
     }
     assert.equal(await p.inputValue("#sortSelect"), "name");
     await p.selectOption("#sortSelect", "recent");
