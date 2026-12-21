@@ -1184,13 +1184,14 @@ function renderCard(site, index = 0, showShortcut = false) {
 
 function hydrateCards(container) {
   container.querySelectorAll(".site-logo").forEach(watchLogo);
-  container
-    .querySelectorAll(".card-open-link")
-    .forEach((link) =>
-      link.addEventListener("click", () =>
-        markSiteOpened(link.closest(".website-card")?.dataset.siteId, link.closest(".website-card")),
-      ),
-    );
+  container.querySelectorAll(".card-open-link").forEach((link) => {
+    const card = link.closest(".website-card");
+    const recordOpen = () => markSiteOpened(card?.dataset.siteId, card);
+    link.addEventListener("click", recordOpen);
+    link.addEventListener("auxclick", (event) => {
+      if (event.button === 1) recordOpen();
+    });
+  });
 }
 
 function renderCategories() {
@@ -2116,13 +2117,14 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
-  if (event.key === "/" && !typing && !document.querySelector("dialog[open]")) {
+  const menuOpen = !cardMenu.hidden;
+  if (event.key === "/" && !typing && !menuOpen && !document.querySelector("dialog[open]")) {
     event.preventDefault();
     $(".search-box").classList.add("open");
     searchInput.focus();
     return;
   }
-  if (/^[1-9]$/.test(event.key) && !typing && !document.querySelector("dialog[open]")) {
+  if (/^[1-9]$/.test(event.key) && !event.repeat && !typing && !menuOpen && !document.querySelector("dialog[open]")) {
     const site = visibleSites[Number(event.key) - 1];
     if (site) {
       event.preventDefault();
